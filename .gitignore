@@ -177,3 +177,5 @@ flake.nix
 flake.lock
 
 run_results/
+videos/
+MUJOCO_LOG.TXT
