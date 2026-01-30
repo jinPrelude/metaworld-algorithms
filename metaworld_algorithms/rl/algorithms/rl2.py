@@ -114,6 +114,7 @@ class RL2Config(AlgorithmConfig):
     target_kl: float | None = None
     chunk_len: int = 200
     overlap: int = 50
+    num_exploration_episodes: int = 0
 
 
 class RL2(RNNBasedMetaLearningAlgorithm[RL2Config]):
@@ -132,6 +133,8 @@ class RL2(RNNBasedMetaLearningAlgorithm[RL2Config]):
 
     chunk_len: int = struct.field(pytree_node=False)
     overlap: int = struct.field(pytree_node=False)
+    num_exploration_episodes: int = struct.field(pytree_node=False)
+    max_episode_steps: int = struct.field(pytree_node=False)
 
     @override
     @staticmethod
@@ -186,6 +189,8 @@ class RL2(RNNBasedMetaLearningAlgorithm[RL2Config]):
             target_kl=config.target_kl,
             chunk_len=config.chunk_len,
             overlap=config.overlap,
+            num_exploration_episodes=config.num_exploration_episodes,
+            max_episode_steps=env_config.max_episode_steps,
         )
 
     @override
@@ -282,6 +287,7 @@ class RL2(RNNBasedMetaLearningAlgorithm[RL2Config]):
     @override
     def wrap(self) -> MetaLearningAgent:
         return RL2.RL2Wrapped(self)
+
 
     def compute_advantages(
         self,
@@ -403,6 +409,14 @@ class RL2(RNNBasedMetaLearningAlgorithm[RL2Config]):
     def update(self, data: Rollout) -> tuple[Self, LogDict]:
         # NOTE: We assume that during training all episodes have the same length
         # This should be the case for Metaworld.
+        if self.num_exploration_episodes > 0:
+            # E-RL2: Mask rewards for the first n exploration episodes
+            # data.rewards shape: (timestep, task, 1)
+            mask_steps = self.num_exploration_episodes * self.max_episode_steps
+            new_rewards = data.rewards.copy()
+            new_rewards[:mask_steps] = 0.0
+            data = data._replace(rewards=new_rewards)
+
         data = self.compute_advantages(data)  # (rollout_timestep, task, ...)
         data = to_overlapping_chunks(data, self.chunk_len, self.overlap)
 
