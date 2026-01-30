@@ -1,11 +1,6 @@
 from dataclasses import dataclass
 
-import jax
 import optax
-
-from metaworld_algorithms.optim.dummy import dummy_multitask_optimizer
-from metaworld_algorithms.optim.gradnorm import gradnorm
-from metaworld_algorithms.optim.pcgrad import pcgrad
 
 from .utils import Optimizer
 
@@ -33,55 +28,3 @@ class OptimizerConfig:
                 optim,
             )
         return optim
-
-
-@dataclass(frozen=True, kw_only=True)
-class DummyMultiTaskConfig(OptimizerConfig):
-    @property
-    def requires_split_task_losses(self) -> bool:
-        return True
-
-    def spawn(self) -> optax.GradientTransformation:
-        return optax.chain(
-            dummy_multitask_optimizer(),
-            super().spawn(),
-        )
-
-
-@dataclass(frozen=True, kw_only=True)
-class PCGradConfig(OptimizerConfig):
-    num_tasks: int
-    cosine_sim_logs: bool = False
-
-    @property
-    def requires_split_task_losses(self) -> bool:
-        return True
-
-    def spawn(self) -> optax.GradientTransformationExtraArgs:
-        return optax.chain(
-            pcgrad(num_tasks=self.num_tasks, cosine_sim_logs=self.cosine_sim_logs),
-            super().spawn(),
-        )
-
-
-@dataclass(frozen=True, kw_only=True)
-class GradNormConfig(OptimizerConfig):
-    num_tasks: int
-    gradnorm_optimizer: OptimizerConfig
-    initial_weights: jax.Array | None = None
-    asymmetry: float = 0.12
-
-    @property
-    def requires_split_task_losses(self) -> bool:
-        return True
-
-    def spawn(self) -> optax.GradientTransformation:
-        return optax.chain(
-            gradnorm(
-                optim=self.gradnorm_optimizer,
-                num_tasks=self.num_tasks,
-                asymmetry=self.asymmetry,
-                initial_weights=self.initial_weights,
-            ),
-            super().spawn(),
-        )

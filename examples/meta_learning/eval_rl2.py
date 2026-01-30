@@ -279,7 +279,7 @@ def main() -> None:
     ckpt_path = args.checkpoint_dir / "checkpoints"
     print(f"Loading checkpoint from {ckpt_path}...")
     try:
-        agent, metadata = load_agent_checkpoint(ckpt_path, agent, checkpoint_step=args.checkpoint_step)
+        agent, metadata = load_agent_checkpoint(ckpt_path, agent, checkpoint_step)
         print(f"Loaded checkpoint from step {metadata.get('step', 'unknown')}")
     except Exception as e:
         print(f"Failed to load checkpoint: {e}")

@@ -21,18 +21,13 @@ from metaworld_algorithms.checkpoint import (
 from metaworld_algorithms.config.envs import EnvConfig, MetaLearningEnvConfig
 from metaworld_algorithms.config.rl import (
     AlgorithmConfig,
-    OffPolicyTrainingConfig,
     TrainingConfig,
 )
 from metaworld_algorithms.rl.algorithms import (
     Algorithm,
-    OffPolicyAlgorithm,
     get_algorithm_for_config,
 )
-from metaworld_algorithms.rl.algorithms.base import (
-    MetaLearningAlgorithm,
-    OnPolicyAlgorithm,
-)
+from metaworld_algorithms.rl.algorithms.base import MetaLearningAlgorithm
 from metaworld_algorithms.types import CheckpointMetadata
 
 
@@ -110,12 +105,9 @@ class Run:
         algorithm_cls = get_algorithm_for_config(self.algorithm)
         algorithm: Algorithm
         algorithm = algorithm_cls.initialize(self.algorithm, self.env, seed=self.seed)
-        is_off_policy = isinstance(algorithm, OffPolicyAlgorithm)
 
-        buffer_checkpoint = None
         checkpoint_manager = None
         checkpoint_metadata = None
-        envs_checkpoint = None
 
         random.seed(self.seed)
         np.random.seed(self.seed)
@@ -127,8 +119,6 @@ class Run:
                 "rngs",
                 "metadata",
             )
-            if is_off_policy:
-                checkpoint_items += ("buffer",)
 
             checkpoint_manager = ocp.CheckpointManager(
                 pathlib.Path(self._get_data_dir() / "checkpoints").absolute(),
@@ -141,22 +131,11 @@ class Run:
             )
 
             if self.resume and checkpoint_manager.latest_step() is not None:
-                if is_off_policy:
-                    assert isinstance(self.training_config, OffPolicyTrainingConfig)
-                    rb = algorithm.spawn_replay_buffer(
-                        self.env,
-                        self.training_config,
-                    )
-                else:
-                    rb = None
                 ckpt: Checkpoint = checkpoint_manager.restore(  # pyright: ignore [reportAssignmentType]
                     checkpoint_manager.latest_step(),
-                    args=get_checkpoint_restore_args(algorithm, rb),
+                    args=get_checkpoint_restore_args(algorithm, None),
                 )
                 algorithm = ckpt["agent"]
-
-                if is_off_policy:
-                    buffer_checkpoint = ckpt["buffer"]  # pyright: ignore [reportTypedDictNotRequiredAccess]
 
                 envs_checkpoint = ckpt["env_states"]
                 load_env_checkpoints(envs, envs_checkpoint)
@@ -185,33 +164,24 @@ class Run:
             track=self._wandb_enabled,
             checkpoint_manager=checkpoint_manager,
             checkpoint_metadata=checkpoint_metadata,
-            buffer_checkpoint=buffer_checkpoint,
+            buffer_checkpoint=None,
         )
 
         # Cleanup
         if self.checkpoint:
-            if isinstance(
-                agent, (OnPolicyAlgorithm, OffPolicyAlgorithm)
-            ) and not isinstance(self.env, MetaLearningEnvConfig):
-                mean_success_rate, mean_returns, mean_success_per_task = (
-                    self.env.evaluate(envs, agent)
-                )
-
             envs.close()
             del envs
 
-            if isinstance(agent, MetaLearningAlgorithm) and isinstance(
+            assert isinstance(agent, MetaLearningAlgorithm) and isinstance(
                 self.env, MetaLearningEnvConfig
-            ):
-                gc.collect()
-                eval_envs = self.env.spawn_test(self.seed)
-                mean_success_rate, mean_returns, mean_success_per_task = (
-                    self.env.evaluate_metalearning(eval_envs, agent.wrap())
-                )
-                eval_envs.close()
-                del eval_envs
-            else:
-                raise ValueError("Invalid agent / env combination.")
+            )
+            gc.collect()
+            eval_envs = self.env.spawn_test(self.seed)
+            mean_success_rate, mean_returns, mean_success_per_task = (
+                self.env.evaluate_metalearning(eval_envs, agent.wrap())
+            )
+            eval_envs.close()
+            del eval_envs
             final_metrics = {
                 "charts/mean_success_rate": float(mean_success_rate),
                 "charts/mean_evaluation_return": float(mean_returns),

@@ -26,18 +26,6 @@ class TrainingConfig:
 
 
 @dataclass(frozen=True)
-class OffPolicyTrainingConfig(TrainingConfig):
-    warmstart_steps: int = int(4e3)
-    buffer_size: int = int(1e6)
-    batch_size: int = 1280
-
-
-@dataclass(frozen=True)
-class OnPolicyTrainingConfig(TrainingConfig):
-    rollout_steps: int = 10_000
-
-
-@dataclass(frozen=True)
 class MetaLearningTrainingConfig(TrainingConfig):
     meta_batch_size: int = 20
     rollouts_per_task: int = 10
@@ -45,11 +33,6 @@ class MetaLearningTrainingConfig(TrainingConfig):
 
     evaluation_frequency: int = 1_000_000
     """Evaluation frequency in total environment timesteps."""
-
-
-@dataclass(frozen=True)
-class GradientBasedMetaLearningTrainingConfig(MetaLearningTrainingConfig):
-    num_inner_gradient_steps: int = 1
 
 
 @dataclass(frozen=True)

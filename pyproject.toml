@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "metaworld-algorithms"
 version = "0.1.0"
-description = "Implementations of Multi-Task and Meta-Learning baselines for the Metaworld benchmark"
+description = "Implementation of RL² for the MetaWorld benchmark"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

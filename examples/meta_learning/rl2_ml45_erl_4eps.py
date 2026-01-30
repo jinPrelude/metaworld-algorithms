@@ -1,19 +1,23 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-import tyro
 import numpy as np
+import tyro
 
 from metaworld_algorithms.config.networks import (
-    ContinuousActionPolicyConfig,
+    RecurrentContinuousActionPolicyConfig,
 )
-from metaworld_algorithms.config.nn import VanillaNetworkConfig
+from metaworld_algorithms.config.nn import (
+    RecurrentNeuralNetworkConfig,
+    VanillaNetworkConfig,
+)
+from metaworld_algorithms.config.optim import OptimizerConfig
 from metaworld_algorithms.config.rl import (
-    GradientBasedMetaLearningTrainingConfig,
+    RNNBasedMetaLearningTrainingConfig,
 )
-from metaworld_algorithms.config.utils import Activation, Initializer, StdType
+from metaworld_algorithms.config.utils import Activation, CellType, Initializer, StdType
 from metaworld_algorithms.envs import MetaworldMetaLearningConfig
-from metaworld_algorithms.rl.algorithms import MAMLTRPOConfig
+from metaworld_algorithms.rl.algorithms import RL2Config
 from metaworld_algorithms.run import Run
 
 
@@ -35,38 +39,55 @@ def main() -> None:
     num_tasks = 45
 
     run = Run(
-        run_name="ml45_mamltrpo_v1",
+        run_name="ml45_e-rl2_4eps",
         seed=args.seed,
         data_dir=args.data_dir,
         env=MetaworldMetaLearningConfig(
             env_id="ML45",
             meta_batch_size=meta_batch_size,
-            reward_func_version="v1",
             total_goals_per_task_test=45,
+            recurrent_info_in_obs=True,
+            evaluation_adaptation_episodes=3,
         ),
-        algorithm=MAMLTRPOConfig(
+        algorithm=RL2Config(
             num_tasks=meta_batch_size,
             meta_batch_size=meta_batch_size,
             gamma=0.99,
-            gae_lambda=1.0,
-            policy_config=ContinuousActionPolicyConfig(
-                network_config=VanillaNetworkConfig(
+            gae_lambda=0.95,
+            clip_eps=0.2,
+            policy_config=RecurrentContinuousActionPolicyConfig(
+                encoder_config=VanillaNetworkConfig(
+                    width=256,
                     depth=2,
-                    width=512,
-                    activation=Activation.Tanh,
                     kernel_init=Initializer.XAVIER_UNIFORM,
                     bias_init=Initializer.ZEROS,
+                    activation=Activation.Tanh,
+                ),
+                network_config=RecurrentNeuralNetworkConfig(
+                    width=256,
+                    cell_type=CellType.GRU,
+                    activation=Activation.Tanh,
+                    recurrent_kernel_init=Initializer.ORTHOGONAL,
+                    kernel_init=Initializer.XAVIER_UNIFORM,
+                    bias_init=Initializer.ZEROS,
+                    optimizer=OptimizerConfig(lr=2.5e-4, max_grad_norm=1.0),
                 ),
                 log_std_min=np.log(1e-6),
                 log_std_max=None,
-                std_type=StdType.PARAM,
+                std_type=StdType.MLP_HEAD,
                 squash_tanh=False,
                 head_kernel_init=Initializer.XAVIER_UNIFORM,
                 head_bias_init=Initializer.ZEROS,
+                activate_head=True,
             ),
+            num_epochs=10,
+            chunk_len=250,
+            normalize_advantages=False,
+            num_exploration_episodes=3,
         ),
-        training_config=GradientBasedMetaLearningTrainingConfig(
+        training_config=RNNBasedMetaLearningTrainingConfig(
             meta_batch_size=meta_batch_size,
+            rollouts_per_task=4,
             evaluate_on_train=False,
             total_steps=int(2_000_000 * num_tasks),
             evaluation_frequency=args.evaluation_frequency,
